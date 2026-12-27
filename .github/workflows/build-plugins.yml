@@ -6,7 +6,7 @@ name: Build Plugins
 # 前置条件（仓库管理员手动配置一次）：
 #   Settings → Secrets and variables → Actions → 新增 Secret：GIST_TOKEN
 #   值为 classic PAT，只勾 gist 权限（fine-grained token 不支持 Gist API）。
-#   缺失时上传步骤会明确报错并让 job 失败，不会静默跳过。
+#   缺失时仍会完成构建，但跳过上传并发出 warning。
 #
 # 分发 Gist：https://gist.github.com/huangxd-/efef37c0c3d7962d44fc02926e911362
 # raw 地址不带 commit hash，始终指向最新版，插件安装地址长期不变。
@@ -51,7 +51,20 @@ jobs:
       - name: Build Loon plugin
         run: node build-loon-plugin.js --script-url "$LOON_SCRIPT_URL"
 
+      - name: Check Gist upload credentials
+        id: gist-upload
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: |
+          if [ -n "$GIST_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GIST_TOKEN is not configured; plugin artifacts were built but not uploaded."
+          fi
+
       - name: Upload to Gist
+        if: steps.gist-upload.outputs.enabled == 'true'
         env:
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
         run: node scripts/upload-plugins-gist.mjs
